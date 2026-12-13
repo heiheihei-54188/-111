@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,12 +36,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Watch
-import androidx.compose.material3.Badge
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,26 +77,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.echoguard.app.ui.MainViewModel
-import com.echoguard.app.service.SystemAlertNotifier
 import com.echoguard.app.core.domain.AlertEvent
+import com.echoguard.app.service.SystemAlertNotifier
+import com.echoguard.app.ui.MainViewModel
 import com.echoguard.app.ui.components.DynamicCapsuleBanner
 import com.echoguard.app.ui.components.EchoScreenBackground
+import com.echoguard.app.ui.screens.AlertsScreen
 import com.echoguard.app.ui.screens.HomeScreen
 import com.echoguard.app.ui.screens.PitchLabScreen
 import com.echoguard.app.ui.screens.TransparencyScreen
 import com.echoguard.app.ui.screens.WearSpatialScreen
+import com.echoguard.app.ui.screens.allows
+import com.echoguard.app.ui.screens.listeningTargets
 import com.echoguard.app.ui.theme.EchoGuardTheme
 import com.echoguard.app.ui.theme.EchoTheme
-import kotlinx.coroutines.launch
 import java.io.File
+import kotlinx.coroutines.launch
 
 /**
  * 《听界 EchoGuard》主界面宿主 Activity。
@@ -183,10 +189,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class NavTab(val label: String, val icon: ImageVector) {
-    HOME("监听", Icons.Rounded.Home),
-    WEAR("手表", Icons.Rounded.Watch),
-    PITCH("实验", Icons.Rounded.Science),
-    PRIVACY("设置", Icons.Rounded.PrivacyTip)
+    HOME("监听", Icons.Rounded.GraphicEq),
+    ALERTS("提醒", Icons.Rounded.Notifications),
+    WEAR("设备", Icons.Rounded.Watch),
+    PRIVACY("设置", Icons.Rounded.Settings),
+    PITCH("实验", Icons.Rounded.Science)
 }
 
 @Composable
@@ -199,14 +206,18 @@ private fun EchoGuardRootScreen(
     val c = EchoTheme.colors
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val pageStates = rememberSaveableStateHolder()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = selectedTab != NavTab.HOME.ordinal) {
+        selectedTab = if (selectedTab == NavTab.PITCH.ordinal) NavTab.PRIVACY.ordinal else NavTab.HOME.ordinal
+    }
     var pendingCaptureUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var microphoneDenied by rememberSaveable { mutableStateOf(false) }
     var pendingChange by remember { mutableStateOf<AlertEvent?>(null) }
     var askedOptionalMonitorPerms by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(uiState.lastOcrRawText) {
-        if (uiState.lastOcrRawText.isNotBlank()) selectedTab = NavTab.HOME.ordinal
+    LaunchedEffect(uiState.lastOcrRawText, uiState.pendingOcrCandidates) {
+        if (uiState.lastOcrRawText.isNotBlank() || uiState.pendingOcrCandidates.isNotEmpty()) selectedTab = NavTab.HOME.ordinal
     }
     val checkNotificationAccess = {
         val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -271,7 +282,7 @@ private fun EchoGuardRootScreen(
             pendingCaptureUri = uri
             takePictureLauncher.launch(uri)
         } else {
-            Toast.makeText(ctx, "未授权相机权限，可使用“导入票据”或“示例票据”测试", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "相机未授权，你也可以从相册导入票据", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -363,13 +374,19 @@ private fun EchoGuardRootScreen(
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
+                // Keep the undo action clear of the listening controls.
+                val controlsVisible = selectedTab == NavTab.HOME.ordinal &&
+                    (uiState.isMonitoring || uiState.tasks.isNotEmpty())
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = if (controlsVisible) 74.dp else 0.dp)
+                ) { data ->
                     Snackbar(
                         snackbarData = data,
                         shape = RoundedCornerShape(14.dp),
                         containerColor = if (c.isDark) Color(0xFF252A34) else Color(0xFF1C232D),
                         contentColor = Color.White,
-                        actionColor = Color(0xFF38BDF8)
+                        actionColor = Color(0xFF89E5CF)
                     )
                 }
             },
@@ -380,13 +397,15 @@ private fun EchoGuardRootScreen(
                         containerColor = Color.Transparent,
                         tonalElevation = 0.dp
                     ) {
-                        NavTab.entries.forEachIndexed { index, tab ->
-                            val selected = selectedTab == index
+                        NavTab.entries.filterNot { it == NavTab.PITCH }.forEach { tab ->
+                            val selected = selectedTab == tab.ordinal ||
+                                (tab == NavTab.PRIVACY && selectedTab == NavTab.PITCH.ordinal)
                             val showLiveDot = (tab == NavTab.HOME && uiState.isMonitoring) ||
+                                (tab == NavTab.ALERTS && uiState.recentEvents.any { it.hasCachedAudio }) ||
                                 (tab == NavTab.WEAR && uiState.connectedWearIp != null)
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { selectedTab = index },
+                                onClick = { selectedTab = tab.ordinal },
                                 icon = {
                                     BadgedBox(
                                         badge = {
@@ -400,7 +419,12 @@ private fun EchoGuardRootScreen(
                                     ) {
                                         Icon(
                                             imageVector = tab.icon,
-                                            contentDescription = tab.label,
+                                            contentDescription = when {
+                                                tab == NavTab.ALERTS && showLiveDot -> "有可回放的提醒"
+                                                tab == NavTab.HOME && showLiveDot -> "麦克风已开启"
+                                                tab == NavTab.WEAR && showLiveDot -> "设备已连接"
+                                                else -> null
+                                            },
                                             modifier = Modifier.size(21.dp)
                                         )
                                     }
@@ -459,14 +483,12 @@ private fun EchoGuardRootScreen(
                 }
 
                 DynamicCapsuleBanner(
-                    event = uiState.activeCapsuleEvent,
+                    event = uiState.activeCapsuleEvent.takeUnless { selectedTab == NavTab.ALERTS.ordinal },
                     onReplayEnhanced = { id -> viewModel.replayEventAudio(id, useEnhanced = true) },
-                    onReplayRaw = { id -> viewModel.replayEventAudio(id, useEnhanced = false) },
-                    onReplay2s = { viewModel.replayRetroactive2Seconds(useEnhanced = true) },
-                    onFeedback = { id, accurate -> viewModel.submitFeedback(id, accurate) },
+                    onOpen = { selectedTab = NavTab.ALERTS.ordinal },
+                    onApplySuggestedChange = requestChange,
                     onDismiss = { viewModel.dismissCapsule() },
-                    activePlaybackTag = uiState.activePlaybackTag,
-                    onApplySuggestedChange = requestChange
+                    activePlaybackTag = uiState.activePlaybackTag
                 )
 
                 Box(modifier = Modifier.weight(1f)) {
@@ -477,120 +499,140 @@ private fun EchoGuardRootScreen(
                         },
                         label = "tab_transition"
                     ) { currentTab ->
-                        when (currentTab) {
-                            NavTab.HOME -> HomeScreen(
-                                state = uiState,
-                                isDarkTheme = isDarkTheme,
-                                onToggleTheme = onToggleTheme,
-                                notificationsEnabled = notificationsEnabled,
-                                microphoneDenied = microphoneDenied,
-                                onOpenMicrophoneSettings = {
-                                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${ctx.packageName}")))
-                                },
-                                onOpenNotificationSettings = {
-                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-                                    runCatching { ctx.startActivity(intent) }.onFailure {
+                        pageStates.SaveableStateProvider(currentTab.name) {
+                            when (currentTab) {
+                                NavTab.HOME -> HomeScreen(
+                                    state = uiState,
+                                    isDarkTheme = isDarkTheme,
+                                    onToggleTheme = onToggleTheme,
+                                    notificationsEnabled = notificationsEnabled,
+                                    microphoneDenied = microphoneDenied,
+                                    onOpenMicrophoneSettings = {
                                         ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                             Uri.parse("package:${ctx.packageName}")))
-                                    }
-                                },
-                                onRetryModels = { viewModel.retryModels() },
-                                onResetTaskReview = { id -> viewModel.resetTaskReview(id) },
-                                onApplySuggestedChange = requestChange,
-                                onToggleMonitoring = {
-                                    if (uiState.isMonitoring) {
-                                        viewModel.toggleMonitoring(currentlyMonitoring = true)
-                                    } else {
-                                        requestStartMonitoring()
-                                    }
-                                },
-                                onReplay5s = { viewModel.replayLast5Seconds(useEnhanced = true) },
-                                onCameraOcrClick = {
-                                    val camGranted = ContextCompat.checkSelfPermission(
-                                        ctx,
-                                        Manifest.permission.CAMERA
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (camGranted) {
-                                        val uri = createTempCaptureUri(ctx)
-                                        pendingCaptureUri = uri
-                                        takePictureLauncher.launch(uri)
-                                    } else {
-                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    }
-                                },
-                                onGalleryOcrClick = { galleryPickerLauncher.launch("image/*") },
-                                onSampleOcrClick = { sample -> viewModel.runSampleTicketOcr(sample) },
-                                onDismissOcrResult = { viewModel.clearPendingOcr() },
-                                onAddTask = { kw, cat, ttl ->
-                                    viewModel.addTask(kw, cat, ttl)
-                                    startAfterAdding(kw)
-                                },
-                                onUpdateTask = { id, kw, cat, ttl ->
-                                    viewModel.updateTask(id, kw, cat, ttl)
-                                },
-                                onToggleTask = { id -> viewModel.toggleTask(id) },
-                                onRemoveTask = { id ->
-                                    val removed = uiState.tasks.firstOrNull { it.id == id }
-                                    viewModel.removeTask(id)
-                                    if (removed != null) {
-                                        scope.launch {
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            val res = snackbarHostState.showSnackbar(
-                                                message = if (uiState.isMonitoring && uiState.tasks.none { it.id != id && it.isActive }) {
-                                                    "已结束「${removed.keyword}」，麦克风仍在监听"
-                                                } else "已结束监听「${removed.keyword}」",
-                                                actionLabel = "撤销",
-                                                duration = SnackbarDuration.Short
-                                            )
-                                            if (res == SnackbarResult.ActionPerformed) {
-                                                viewModel.restoreTask(removed)
+                                    },
+                                    onOpenNotificationSettings = {
+                                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                        runCatching { ctx.startActivity(intent) }.onFailure {
+                                            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.parse("package:${ctx.packageName}")))
+                                        }
+                                    },
+                                    onRetryModels = { viewModel.retryModels() },
+                                    onResetTaskReview = { id -> viewModel.resetTaskReview(id) },
+                                    onOpenSettings = { selectedTab = NavTab.PRIVACY.ordinal },
+                                    onToggleMonitoring = {
+                                        if (uiState.isMonitoring) {
+                                            viewModel.toggleMonitoring(currentlyMonitoring = true)
+                                        } else {
+                                            requestStartMonitoring()
+                                        }
+                                    },
+                                    onReplay5s = { viewModel.replayLast5Seconds(useEnhanced = true) },
+                                    onCameraOcrClick = {
+                                        val camGranted = ContextCompat.checkSelfPermission(
+                                            ctx,
+                                            Manifest.permission.CAMERA
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (camGranted) {
+                                            val uri = createTempCaptureUri(ctx)
+                                            pendingCaptureUri = uri
+                                            takePictureLauncher.launch(uri)
+                                        } else {
+                                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                        }
+                                    },
+                                    onGalleryOcrClick = { galleryPickerLauncher.launch("image/*") },
+                                    onDismissOcrResult = { viewModel.clearPendingOcr() },
+                                    onAddTask = { kw, cat, ttl ->
+                                        viewModel.addTask(kw, cat, ttl)
+                                        if (uiState.scenarioControl.allows(cat)) startAfterAdding(kw)
+                                    },
+                                    onUpdateTask = { id, kw, cat, ttl ->
+                                        viewModel.updateTask(id, kw, cat, ttl)
+                                    },
+                                    onToggleTask = { id -> viewModel.toggleTask(id) },
+                                    onRemoveTask = { id ->
+                                        val removed = uiState.tasks.firstOrNull { it.id == id }
+                                        viewModel.removeTask(id)
+                                        if (removed != null) {
+                                            scope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                val res = snackbarHostState.showSnackbar(
+                                                    message = if (uiState.isMonitoring && listeningTargets(
+                                                        uiState.tasks, uiState.scenarioControl, System.currentTimeMillis()
+                                                    ).active.none { it.id != id }) {
+                                                        "已结束「${removed.keyword}」，麦克风仍在监听"
+                                                    } else "已结束监听「${removed.keyword}」",
+                                                    actionLabel = "撤销",
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) {
+                                                    viewModel.restoreTask(removed)
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                                onReplayEvent = { id, enhanced -> viewModel.replayEventAudio(id, useEnhanced = enhanced) }
-                            )
+                                    },
+                                )
 
-                            NavTab.WEAR -> WearSpatialScreen(
-                                state = uiState,
-                                isDarkTheme = isDarkTheme,
-                                onToggleTheme = onToggleTheme,
-                                onReplay5s = { viewModel.replayLast5Seconds(useEnhanced = true) },
-                                onTestDirectionalAlert = { dir -> viewModel.testDirectionalAlert(dir) },
-                                onTogglePocketSim = { enabled -> viewModel.setManualPocketSimulation(enabled) },
-                                onRequestOverlayPermission = {
-                                    val overlayIntent = Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:${ctx.packageName}")
+                                NavTab.ALERTS -> AlertsScreen(
+                                    state = uiState,
+                                    isDarkTheme = isDarkTheme,
+                                    onToggleTheme = onToggleTheme,
+                                    onReplay2s = { viewModel.replayRetroactive2Seconds(useEnhanced = true) },
+                                    onFeedback = { id, accurate -> viewModel.submitFeedback(id, accurate) },
+                                    onGoHome = { selectedTab = NavTab.HOME.ordinal },
+                                    onReplayEvent = { id, enhanced -> viewModel.replayEventAudio(id, useEnhanced = enhanced) },
+                                    onApplySuggestedChange = requestChange
+                                )
+
+                                NavTab.WEAR -> WearSpatialScreen(
+                                    state = uiState,
+                                    isDarkTheme = isDarkTheme,
+                                    onToggleTheme = onToggleTheme,
+                                    onReplay5s = { viewModel.replayLast5Seconds(useEnhanced = true) },
+                                    onTestDirectionalAlert = { dir -> viewModel.testDirectionalAlert(dir) },
+                                    onTogglePocketSim = { enabled -> viewModel.setManualPocketSimulation(enabled) },
+                                    onRequestOverlayPermission = {
+                                        val overlayIntent = Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${ctx.packageName}")
+                                        )
+                                        runCatching { ctx.startActivity(overlayIntent) }
+                                    },
+                                    onToggleLanSync = { enabled -> viewModel.setLanSyncEnabled(enabled) },
+                                    onRotatePairingCode = { viewModel.rotatePairingCode() }
+                                )
+
+                                NavTab.PITCH -> Column {
+                                    TextButton(onClick = { selectedTab = NavTab.PRIVACY.ordinal }) { Text("返回设置") }
+                                    PitchLabScreen(
+                                        state = uiState,
+                                        isDarkTheme = isDarkTheme,
+                                        onToggleTheme = onToggleTheme,
+                                        onSampleOcr = { sample ->
+                                            selectedTab = NavTab.HOME.ordinal
+                                            viewModel.runSampleTicketOcr(sample)
+                                        },
+                                        onRunScenario1 = { viewModel.runPitchScenario1() },
+                                        onRunScenario2 = { viewModel.runPitchScenario2() },
+                                        onRunDialectDemo = { viewModel.runPitchScenarioDialect() },
+                                        onRunScenario3 = { dir -> viewModel.runPitchScenario3(dir) },
+                                        onClearLogs = { viewModel.clearPitchLogs() }
                                     )
-                                    runCatching { ctx.startActivity(overlayIntent) }
-                                },
-                                onToggleLanSync = { enabled -> viewModel.setLanSyncEnabled(enabled) },
-                                onRotatePairingCode = { viewModel.rotatePairingCode() }
-                            )
+                                }
 
-                            NavTab.PITCH -> PitchLabScreen(
-                                state = uiState,
-                                isDarkTheme = isDarkTheme,
-                                onToggleTheme = onToggleTheme,
-                                onRunScenario1 = { viewModel.runPitchScenario1() },
-                                onRunScenario2 = { viewModel.runPitchScenario2() },
-                                onRunDialectDemo = { viewModel.runPitchScenarioDialect() },
-                                onRunScenario3 = { dir -> viewModel.runPitchScenario3(dir) },
-                                onClearLogs = { viewModel.clearPitchLogs() }
-                            )
-
-                            NavTab.PRIVACY -> TransparencyScreen(
-                                state = uiState,
-                                isDarkTheme = isDarkTheme,
-                                onToggleTheme = onToggleTheme,
-                                onClearBuffer = { viewModel.clearRingBuffer() },
-                                onClearCalibrationHistory = { viewModel.clearCalibrationHistory() },
-                                onOpenDiagnostics = { selectedTab = NavTab.PITCH.ordinal },
-                                onUpdateControl = { transform -> viewModel.updateScenarioControl(transform) }
-                            )
+                                NavTab.PRIVACY -> TransparencyScreen(
+                                    state = uiState,
+                                    isDarkTheme = isDarkTheme,
+                                    onToggleTheme = onToggleTheme,
+                                    onClearBuffer = { viewModel.clearRingBuffer() },
+                                    onClearCalibrationHistory = { viewModel.clearCalibrationHistory() },
+                                    onOpenDiagnostics = { selectedTab = NavTab.PITCH.ordinal },
+                                    onUpdateControl = { transform -> viewModel.updateScenarioControl(transform) }
+                                )
+                            }
                         }
                     }
                 }

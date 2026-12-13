@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.echoguard.app.core.ai.SampleTicketBitmapGenerator
 import com.echoguard.app.core.domain.HazardDirection
 import com.echoguard.app.state.EchoGuardRepository
 import com.echoguard.app.ui.components.EchoCard
@@ -49,6 +50,7 @@ fun PitchLabScreen(
     onRunScenario2: () -> Unit,
     onRunScenario3: (HazardDirection) -> Unit,
     onRunDialectDemo: () -> Unit = {},
+    onSampleOcr: (SampleTicketBitmapGenerator.SampleType) -> Unit,
     onClearLogs: () -> Unit = {}
 ) {
     val c = EchoTheme.colors
@@ -61,34 +63,18 @@ fun PitchLabScreen(
         item {
             EchoPageHeader(
                 title = "音频实验室",
-                subtitle = "清晰与带噪合成语音逐帧送入离线识别器，失败如实显示，不补填预设字幕",
+                subtitle = "通过示例票据和录音测试识别与提醒效果",
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme
             )
         }
 
-        // 三段式声学处理管线架构概览
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    Triple("STAGE 01 · 前级增强与两级 VAD", "FarField + 门控", "平稳底噪追踪，仅对弱声线性增益，完整保留原声波形。"),
-                    Triple("STAGE 02 · 流式边界锁定", "Vosk + QueueNumberMatcher", "流式修订自动撤回，严格拦截 A380 / B38 等越界邻号。"),
-                    Triple("STAGE 03 · 句尾双路辅诊", "Dolphin 方言 + Wiener 谱减", "仅输出 FUZZY_SUSPECT 人工核对，绝不擅自打断媒体播放。")
-                ).forEach { (stage, title, desc) ->
-                    Surface(
-                        color = c.cardBgSoft,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.5.dp, c.cardBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(stage, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.accent)
-                            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                            Text(desc, fontSize = 12.sp, color = c.textSecondary, lineHeight = 17.sp)
-                        }
+            EchoCard {
+                Text("票据识别示例", color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                SampleTicketBitmapGenerator.SampleType.entries.forEach { sample ->
+                    TextButton(onClick = { onSampleOcr(sample) }, enabled = !state.isOcrRunning) {
+                        Text(sample.title)
                     }
                 }
             }
@@ -212,6 +198,33 @@ fun PitchLabScreen(
                             .height(44.dp)
                     ) {
                         Text("右声道", fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+
+        // 三段式声学处理管线架构概览
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple("STAGE 01 · 前级增强与两级 VAD", "FarField + 门控", "平稳底噪追踪，仅对弱声线性增益，完整保留原声波形。"),
+                    Triple("STAGE 02 · 流式边界锁定", "Vosk + QueueNumberMatcher", "流式修订自动撤回，严格拦截 A380 / B38 等越界邻号。"),
+                    Triple("STAGE 03 · 句尾双路辅诊", "Dolphin 方言 + Wiener 谱减", "仅输出 FUZZY_SUSPECT 人工核对，绝不擅自打断媒体播放。")
+                ).forEach { (stage, title, desc) ->
+                    Surface(
+                        color = c.cardBgSoft,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.5.dp, c.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(stage, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.accent)
+                            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                            Text(desc, fontSize = 12.sp, color = c.textSecondary, lineHeight = 17.sp)
+                        }
                     }
                 }
             }

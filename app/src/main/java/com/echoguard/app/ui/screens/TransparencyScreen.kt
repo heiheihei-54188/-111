@@ -12,24 +12,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +48,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 隐私与参数设置页面：突出内存保留大字号看板、内缩分割线原生设置项、运行统计及阈值校准记录。
+ * 常用监听控制在前，诊断数据按需展开。
  */
 @Composable
 fun TransparencyScreen(
@@ -60,6 +63,19 @@ fun TransparencyScreen(
     val c = EchoTheme.colors
     val haptics = LocalHapticFeedback.current
 
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清空声音和提醒？") },
+            text = { Text("现有字幕、音频和提醒将被清除。此操作不会关闭麦克风。") },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; onClearBuffer() }) { Text("确认清空") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } }
+        )
+    }
+    var showStats by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -68,101 +84,17 @@ fun TransparencyScreen(
         item {
             EchoPageHeader(
                 title = "设置与隐私",
-                subtitle = "音频仅在内存环形缓冲区流转，零本地音频文件落盘",
+                subtitle = "选择提醒类型，调整拾音和隐私选项",
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme
             )
         }
 
-        // 声音内存保留大数字看板
-        item {
-            EchoCard(contentPadding = PaddingValues(20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("声音的内存保留方式", fontSize = 14.sp, color = c.textSecondary)
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = String.format(Locale.US, "%.1f", state.bufferedSeconds),
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = c.textPrimary
-                            )
-                            Text(
-                                text = "/ 15.0 秒",
-                                fontSize = 13.sp,
-                                color = c.textMuted,
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        color = c.emeraldSoft,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(0.5.dp, c.emerald.copy(alpha = 0.35f))
-                    ) {
-                        Text(
-                            text = "零本地音频文件落盘",
-                            color = c.emerald,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    progress = { (state.bufferedSeconds / 15f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(99.dp)),
-                    color = c.accent,
-                    trackColor = c.divider
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "循环缓存保留最近 15 秒；提醒快照最多保留 5 条，每条 15 秒后归零擦除。暂停监听立即清空缓存和提醒。",
-                    color = c.textSecondary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(
-                        onClick = onClearBuffer,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = c.roseSoft,
-                            contentColor = c.rose
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("立即清空缓存", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenDiagnostics,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(0.5.dp, c.cardBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("前往音频实验室", fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
-
-        // 监听与识别开关（内缩分割线原生分组列表）
+        // 监听与提醒（内缩分割线原生分组列表）
         item {
             EchoCard(contentPadding = PaddingValues(vertical = 8.dp)) {
                 Text(
-                    text = "监听与识别开关",
+                    text = "监听与提醒",
                     fontSize = 16.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary,
@@ -170,8 +102,8 @@ fun TransparencyScreen(
                 )
 
                 ToggleRow(
-                    label = "远场高灵敏唤醒",
-                    subtitle = "增强远处的小声广播，正常幅度保持波形，仅在接近满幅时限制峰值。效果取决于机身麦克风和环境噪声。",
+                    label = "增强远处的声音",
+                    subtitle = "放大较轻的广播声，嘈杂时也可能放大背景音。",
                     checked = state.scenarioControl.enableFarFieldBoost
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -179,7 +111,7 @@ fun TransparencyScreen(
                 }
                 EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
                 ToggleRow(
-                    label = "取餐号与车站提醒",
+                    label = "排号与车站提醒",
                     subtitle = "允许对排号、检票口/登机口触发实时提醒。",
                     checked = state.scenarioControl.enableQueueAndStation
                 ) {
@@ -207,7 +139,7 @@ fun TransparencyScreen(
                 EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
                 ToggleRow(
                     label = "语句结束后降噪复核",
-                    subtitle = "未命中时用 Wiener 降噪再核对一次，只提示人工核对；会增加推理开销。",
+                    subtitle = "没听清时再降噪识别一次，只提示核对，可能增加耗电。",
                     checked = state.scenarioControl.enableNoiseReview
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -225,7 +157,7 @@ fun TransparencyScreen(
                 EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
                 ToggleRow(
                     label = "遮挡时允许临时使用耳机麦",
-                    subtitle = "远距离听广播建议默认使用手机机身麦；蓝牙耳机通话麦内置近讲降噪会削弱远处声音，且切换可能降低音乐音质。",
+                    subtitle = "听远处广播建议使用手机麦克风。切换到耳机麦可能影响音乐音质。",
                     checked = state.scenarioControl.allowPocketHeadsetMicFallback
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -279,7 +211,7 @@ fun TransparencyScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
                                 Text(
-                                    text = "$label ${targetDb.roundToInt()}",
+                                    text = label,
                                     color = if (active) c.accent else c.textSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
@@ -298,8 +230,28 @@ fun TransparencyScreen(
             }
         }
 
-        // 门控与运行统计（大字号双指标看板）
         item {
+            EchoCard(contentPadding = PaddingValues(18.dp)) {
+                Text("声音与隐私", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                Spacer(Modifier.height(6.dp))
+                Text("仅在内存保留最近 15 秒声音。最多保留 5 条提醒音频，每条 15 秒后清除。停止监听会清空本次记录。",
+                    color = c.textSecondary, fontSize = 14.sp, lineHeight = 21.sp)
+                TextButton(onClick = { confirmClear = true }, enabled = state.bufferedSeconds > 0 ||
+                    state.recentEvents.isNotEmpty() || state.subtitles.isNotEmpty() || state.livePartialSubtitle.isNotBlank()) {
+                    Text("清空声音和提醒")
+                }
+            }
+        }
+        item {
+            EchoCard(contentPadding = PaddingValues(14.dp)) {
+                Text(state.modelStatusMessage, color = c.textSecondary, fontSize = 14.sp)
+                TextButton(onClick = onOpenDiagnostics) { Text("打开音频实验室") }
+                TextButton(onClick = { showStats = !showStats }) {
+                    Text(if (showStats) "收起运行统计" else "查看运行统计")
+                }
+            }
+        }
+        if (showStats) item {
             EchoCard(contentPadding = PaddingValues(20.dp)) {
                 Text("门控与运行统计", fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                 Spacer(Modifier.height(12.dp))
@@ -410,10 +362,10 @@ fun TransparencyScreen(
             }
         }
 
-        // 离线隐私与口径说明
+        // 数据使用说明
         item {
             EchoCard(containerColor = c.cardBgSoft, contentPadding = PaddingValues(18.dp)) {
-                Text("离线隐私与口径说明", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                Text("数据使用说明", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "语音和票据识别在本机离线完成。手表连接默认关闭，开启后仅在本地网络传输加密提醒。任务配置与连接码保存在应用私有目录，音频与字幕不会持久化。",
@@ -444,6 +396,7 @@ private fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -454,7 +407,7 @@ private fun ToggleRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            onCheckedChange = null,
             colors = echoSwitchColors()
         )
     }

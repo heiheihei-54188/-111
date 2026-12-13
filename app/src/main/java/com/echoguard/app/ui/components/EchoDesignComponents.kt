@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -54,20 +53,7 @@ fun EchoScreenBackground(
     content: @Composable () -> Unit
 ) {
     val c = EchoTheme.colors
-    val auraTop = if (c.isDark) Color(0xFF0E2A38) else Color(0xFFDDF1F4)
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(c.bgBase)
-            .background(
-                Brush.verticalGradient(
-                    0f to auraTop.copy(alpha = if (c.isDark) 0.55f else 0.72f),
-                    0.34f to Color.Transparent
-                )
-            )
-    ) {
-        content()
-    }
+    Box(modifier.fillMaxSize().background(c.bgBase)) { content() }
 }
 
 /**
