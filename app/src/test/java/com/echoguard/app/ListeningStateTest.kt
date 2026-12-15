@@ -9,6 +9,8 @@ import com.echoguard.app.ui.screens.formatDeadline
 import com.echoguard.app.ui.screens.listeningTargets
 import com.echoguard.app.ui.screens.playbackRemainingMs
 import com.echoguard.app.ui.screens.remainingMinutesForEditor
+import com.echoguard.app.ui.screens.quickDurations
+import com.echoguard.app.ui.screens.replayLabel
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -61,5 +63,24 @@ class ListeningStateTest {
         assertEquals(1, remainingMinutesForEditor(1100L, 1000L))
         assertEquals(60, remainingMinutesForEditor(3600000L, 3000L))
         assertEquals(1440, remainingMinutesForEditor(86400000L, 0L))
+    }
+
+    @Test fun replayFollowsActualBufferAndStopsAtFiveSeconds() {
+        assertEquals("等待录音", replayLabel(false, 0f))
+        assertEquals("重听片段", replayLabel(false, .4f))
+        assertEquals("重听 2 秒", replayLabel(false, 2.9f))
+        assertEquals("重听 5 秒", replayLabel(false, 14f))
+        assertEquals("停止回放", replayLabel(true, 0f))
+    }
+
+    @Test fun eachTimedCategoryOffersItsDefaultAndNamesStayPermanent() {
+        for (category in TaskCategory.entries) {
+            val options = category.quickDurations()
+            if (category == TaskCategory.PERSONAL_NAME) assertEquals(emptyList<Int>(), options)
+            else {
+                assertEquals(3, options.distinct().size)
+                assertEquals(true, category.defaultTtlMinutes in options)
+            }
+        }
     }
 }

@@ -11,7 +11,7 @@ android {
         applicationId = "com.echoguard.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
+        versionCode = 12
         versionName = "2.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -30,6 +30,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         debug {
+            applicationIdSuffix = ".pixel"
             isMinifyEnabled = false
         }
     }

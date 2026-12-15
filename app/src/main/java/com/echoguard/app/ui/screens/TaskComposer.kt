@@ -3,7 +3,6 @@ package com.echoguard.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -30,6 +29,9 @@ import com.echoguard.app.core.domain.ExtractedTaskCandidate
 import com.echoguard.app.core.domain.TaskCategory
 import com.echoguard.app.core.domain.WatchTask
 import com.echoguard.app.state.EchoGuardRepository
+import com.echoguard.app.ui.components.Motif
+import com.echoguard.app.ui.components.PixelIcon
+import com.echoguard.app.ui.components.PixelFrame
 import com.echoguard.app.ui.theme.EchoTheme
 
 internal val TaskCategory.shortLabel: String
@@ -40,10 +42,18 @@ internal val TaskCategory.shortLabel: String
         TaskCategory.CUSTOM -> "自定义"
     }
 
+internal val TaskCategory.motif
+    get() = when (this) {
+        TaskCategory.QUEUE_NUMBER -> Motif.Ticket
+        TaskCategory.STATION_GATE -> Motif.Train
+        TaskCategory.PERSONAL_NAME -> Motif.Person
+        TaskCategory.CUSTOM -> Motif.Brush
+    }
+
 private val TaskCategory.hint: String
     get() = when (this) {
-        TaskCategory.QUEUE_NUMBER -> "例如 A38 或 208"
-        TaskCategory.STATION_GATE -> "例如 12B检票口"
+        TaskCategory.QUEUE_NUMBER -> "排号，如 A38"
+        TaskCategory.STATION_GATE -> "站名或检票口"
         TaskCategory.PERSONAL_NAME -> "输入要听的姓名"
         TaskCategory.CUSTOM -> "输入关键词"
     }
@@ -136,7 +146,7 @@ internal fun TaskComposer(
             Text("没找到号码，可以直接输入。", color = c.textSecondary)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth < 276.dp || LocalDensity.current.fontScale > 1.25f) 2 else 4
+            val columns = if (maxWidth < (184 * LocalDensity.current.fontScale + 12).dp) 2 else 4
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TaskCategory.entries.chunked(columns).forEach { group ->
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -154,13 +164,17 @@ internal fun TaskComposer(
                                     }
                                 },
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (chosen) c.accentSoft else c.cardBg,
+                                shape = PixelFrame,
+                                color = if (chosen) c.accent else c.cardBgSoft,
                                 border = if (chosen) BorderStroke(1.dp, c.accent) else null
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(option.shortLabel, color = if (chosen) c.accent else c.textSecondary,
-                                        fontSize = 15.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal)
+                                Column(Modifier.padding(vertical = if (columns == 2) 3.dp else 7.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+                                    val ink = if (chosen) c.onAccent else c.textSecondary
+                                    if (columns == 4) PixelIcon(option.motif, ink, Modifier.size(23.dp))
+                                    Text(option.shortLabel, color = ink, fontSize = 14.sp,
+                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal)
                                 }
                             }
                         }
@@ -172,8 +186,7 @@ internal fun TaskComposer(
             value = keyword,
             onValueChange = { keyword = it.take(40) },
             modifier = Modifier.fillMaxWidth().focusRequester(input),
-            label = { Text("监听内容") },
-            placeholder = { Text(category.hint, fontSize = 18.sp) },
+            label = { Text(category.hint) },
             textStyle = TextStyle(fontSize = if (keyword.length <= 8) 27.sp else 18.sp,
                 fontWeight = FontWeight.SemiBold, color = c.textPrimary),
             singleLine = true,
@@ -186,30 +199,64 @@ internal fun TaskComposer(
                 imeAction = ImeAction.Done
             ),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            shape = RoundedCornerShape(14.dp)
+            shape = PixelFrame
         )
         if (permanent) {
             Text("姓名会一直保留，直到手动结束。", fontSize = 14.sp, color = c.textSecondary)
         } else {
-            Box {
-                TextButton(onClick = { showMenu = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Icon(Icons.Rounded.Schedule, null, Modifier.size(19.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text(if (ttl == null) "自定义时长" else "$ttl 分钟后结束", fontSize = 15.sp)
-                    Icon(Icons.Rounded.ArrowDropDown, null)
-                }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    listOf(15, 30, 60, 120, 180).forEach { preset ->
-                        DropdownMenuItem(text = { Text("$preset 分钟") }, onClick = {
-                            minutes = preset.toString()
-                            customTime = false
-                            showMenu = false
-                        })
+            val presets = category.quickDurations()
+            val other = customTime || ttl !in presets
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth < (230 * LocalDensity.current.fontScale + 16).dp) 2 else 4
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (presets + 0).chunked(columns).forEach { group ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            group.forEach { preset ->
+                                val more = preset == 0
+                                val selectedTime = if (more) other else !other && preset == ttl
+                                Box(Modifier.weight(1f)) {
+                                    Surface(
+                                        selected = selectedTime, shape = PixelFrame,
+                                        onClick = {
+                                            if (more) showMenu = true
+                                            else {
+                                                minutes = preset.toString()
+                                                customTime = false
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                        color = if (selectedTime) c.accent.copy(alpha = .10f) else c.cardBg,
+                                        border = BorderStroke(1.dp, if (selectedTime) c.accent else c.cardBorder)
+                                    ) {
+                                        val label = when {
+                                            !more -> "$preset 分钟"
+                                            customTime -> "自定义"
+                                            other && ttl != null -> "$ttl 分钟"
+                                            else -> "更多"
+                                        }
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(label, fontSize = 14.sp,
+                                                fontWeight = if (selectedTime) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (selectedTime) c.accent else c.textSecondary)
+                                        }
+                                    }
+                                    if (more) DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                        (listOf(15, 30, 60, 120, 180) - presets.toSet()).forEach { value ->
+                                            DropdownMenuItem(text = { Text("$value 分钟") }, onClick = {
+                                                minutes = value.toString()
+                                                customTime = false
+                                                showMenu = false
+                                            })
+                                        }
+                                        DropdownMenuItem(text = { Text("自定义时长") }, onClick = {
+                                            customTime = true
+                                            showMenu = false
+                                        })
+                                    }
+                                }
+                            }
+                        }
                     }
-                    DropdownMenuItem(text = { Text("自定义时长") }, onClick = {
-                        customTime = true
-                        showMenu = false
-                    })
                 }
             }
             if (customTime) OutlinedTextField(
@@ -222,7 +269,10 @@ internal fun TaskComposer(
         if (duplicate) Text("已有相同内容，保存会合并任务并更新时长。", color = c.textSecondary, fontSize = 14.sp)
         if (!allowed) Text("此类别的提醒已关闭。保存后请到设置开启。", color = c.amber, fontSize = 14.sp)
         Button(onClick = submit, enabled = valid, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-            shape = RoundedCornerShape(15.dp)) {
+            shape = PixelFrame,
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = c.cardBgSoft, disabledContentColor = c.textMuted
+            )) {
             val start = initial == null && !state.isMonitoring && state.areModelsReady && allowed
             if (start) {
                 Icon(Icons.Rounded.Mic, null, Modifier.size(21.dp))

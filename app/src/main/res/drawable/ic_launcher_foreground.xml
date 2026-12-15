@@ -1,17 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- 极简纯白三柱对称圆角声波 -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,44 A3,3 0 0,1 42,44 L42,64 A3,3 0 0,1 36,64 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M51,33 A3,3 0 0,1 57,33 L57,75 A3,3 0 0,1 51,75 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M66,44 A3,3 0 0,1 72,44 L72,64 A3,3 0 0,1 66,64 Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#21393C" android:pathData="M50,22h8v4h-8Z M42,26h24v4h-24Z M38,30h4v4h-4Z M66,30h4v4h-4Z M34,34h4v4h-4Z M70,34h4v4h-4Z M30,38h4v4h-4Z M74,38h4v4h-4Z M30,42h4v4h-4Z M74,42h4v4h-4Z M30,46h4v4h-4Z M74,46h4v4h-4Z M30,50h4v4h-4Z M74,50h4v4h-4Z M30,54h4v4h-4Z M74,54h4v4h-4Z M34,58h4v4h-4Z M70,58h4v4h-4Z M38,62h4v4h-4Z M66,62h4v4h-4Z M42,66h24v4h-24Z" />
+    <path android:fillColor="#F5AB35" android:pathData="M42,30h24v4h-24Z M46,38h4v4h-4Z M58,38h4v4h-4Z M46,42h4v4h-4Z M58,42h4v4h-4Z M46,46h4v4h-4Z M58,46h4v4h-4Z M46,50h4v4h-4Z M58,50h4v4h-4Z M46,54h4v4h-4Z M58,54h4v4h-4Z M42,62h24v4h-24Z M50,70h8v4h-8Z" />
+    <path android:fillColor="#FFE8AB" android:pathData="M38,42h4v4h-4Z M38,46h4v4h-4Z M38,50h4v4h-4Z" />
+    <path android:fillColor="#CF3520" android:pathData="M38,34h32v4h-32Z M34,38h12v4h-12Z M50,38h8v4h-8Z M62,38h12v4h-12Z M34,42h4v4h-4Z M42,42h4v4h-4Z M50,42h8v4h-8Z M62,42h12v4h-12Z M34,46h4v4h-4Z M42,46h4v4h-4Z M50,46h8v4h-8Z M62,46h12v4h-12Z M34,50h4v4h-4Z M42,50h4v4h-4Z M50,50h8v4h-8Z M62,50h12v4h-12Z M34,54h12v4h-12Z M50,54h8v4h-8Z M62,54h12v4h-12Z M38,58h32v4h-32Z M46,74h16v4h-16Z M46,78h4v4h-4Z M54,78h8v4h-8Z M46,82h4v4h-4Z M58,82h4v4h-4Z" />
 </vector>

@@ -1,7 +1,9 @@
 package com.echoguard.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +41,10 @@ import com.echoguard.app.ui.components.EchoCard
 import com.echoguard.app.ui.components.EchoInsetDivider
 import com.echoguard.app.ui.components.EchoPageHeader
 import com.echoguard.app.ui.components.echoSliderColors
-import com.echoguard.app.ui.components.echoSwitchColors
+import com.echoguard.app.ui.components.Motif
+import com.echoguard.app.ui.components.PixelIcon
+import com.echoguard.app.ui.components.PixelFrame
+import com.echoguard.app.ui.components.PixelSwitchMark
 import com.echoguard.app.ui.theme.EchoTheme
 import java.util.Locale
 import kotlin.math.abs
@@ -56,6 +59,8 @@ fun TransparencyScreen(
     isDarkTheme: Boolean = false,
     onToggleTheme: () -> Unit = {},
     onClearBuffer: () -> Unit,
+    openingEnabled: Boolean,
+    onOpeningChanged: (Boolean) -> Unit,
     onClearCalibrationHistory: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onUpdateControl: ((EchoGuardRepository.ScenarioControlState) -> EchoGuardRepository.ScenarioControlState) -> Unit
@@ -90,17 +95,51 @@ fun TransparencyScreen(
             )
         }
 
-        // 监听与提醒（内缩分割线原生分组列表）
         item {
             EchoCard(contentPadding = PaddingValues(vertical = 8.dp)) {
-                Text(
-                    text = "监听与提醒",
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    PixelIcon(Motif.Bell, c.accent, Modifier.size(19.dp))
+                    Text("提醒类型", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                }
+                ToggleRow(
+                    label = "排号与车站提醒",
+                    subtitle = "听到排号、检票口或登机口时提醒。",
+                    checked = state.scenarioControl.enableQueueAndStation
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUpdateControl { control -> control.copy(enableQueueAndStation = it) }
+                }
+                EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
+                ToggleRow(
+                    label = "姓名唤醒提醒",
+                    subtitle = "姓名会保留到你手动结束。",
+                    checked = state.scenarioControl.enablePersonalName
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUpdateControl { control -> control.copy(enablePersonalName = it) }
+                }
+                EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
+                ToggleRow(
+                    label = "环境警报声提醒",
+                    subtitle = "识别响亮的鸣笛和警报声，无法判断来车方向。",
+                    checked = state.scenarioControl.enableTrafficHazard
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUpdateControl { control -> control.copy(enableTrafficHazard = it) }
+                }
+            }
+        }
 
+        item {
+            EchoCard(contentPadding = PaddingValues(vertical = 8.dp)) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    PixelIcon(Motif.Listen, c.accent, Modifier.size(19.dp))
+                    Text("拾音与识别", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                }
                 ToggleRow(
                     label = "增强远处的声音",
                     subtitle = "放大较轻的广播声，嘈杂时也可能放大背景音。",
@@ -111,26 +150,8 @@ fun TransparencyScreen(
                 }
                 EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
                 ToggleRow(
-                    label = "排号与车站提醒",
-                    subtitle = "允许对排号、检票口/登机口触发实时提醒。",
-                    checked = state.scenarioControl.enableQueueAndStation
-                ) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onUpdateControl { control -> control.copy(enableQueueAndStation = it) }
-                }
-                EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
-                ToggleRow(
-                    label = "姓名唤醒提醒",
-                    subtitle = "常驻监听个人姓名（无默认超时）。",
-                    checked = state.scenarioControl.enablePersonalName
-                ) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onUpdateControl { control -> control.copy(enablePersonalName = it) }
-                }
-                EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
-                ToggleRow(
                     label = "方言与口音辅助识别",
-                    subtitle = if (state.isDialectModelReady) "支持四川话等口音，语句结束后补充识别；可疑叫号需要核对，会增加耗电。" else "方言模型正在准备或暂不可用，普通语音识别仍可使用。",
+                    subtitle = if (state.isDialectModelReady) "补充识别四川话等口音，仅提示核对，可能增加耗电。" else "方言模型正在准备或暂不可用，普通语音识别仍可使用。",
                     checked = state.scenarioControl.enableDialectReview
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -147,15 +168,6 @@ fun TransparencyScreen(
                 }
                 EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
                 ToggleRow(
-                    label = "环境警报声提醒",
-                    subtitle = "辅助识别高分贝鸣笛/警报，不提供来车方位判断。",
-                    checked = state.scenarioControl.enableTrafficHazard
-                ) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onUpdateControl { control -> control.copy(enableTrafficHazard = it) }
-                }
-                EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
-                ToggleRow(
                     label = "遮挡时允许临时使用耳机麦",
                     subtitle = "听远处广播建议使用手机麦克风。切换到耳机麦可能影响音乐音质。",
                     checked = state.scenarioControl.allowPocketHeadsetMicFallback
@@ -163,6 +175,17 @@ fun TransparencyScreen(
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onUpdateControl { control -> control.copy(allowPocketHeadsetMicFallback = it) }
                 }
+            }
+        }
+
+        item {
+            EchoCard(contentPadding = PaddingValues(vertical = 4.dp)) {
+                ToggleRow(
+                    label = "启动时播放山水动画",
+                    subtitle = "轻触画面可跳过。返回应用或分享票据时不播放。",
+                    checked = openingEnabled,
+                    onChange = onOpeningChanged
+                )
             }
         }
 
@@ -192,28 +215,28 @@ fun TransparencyScreen(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(
-                        "远场弱广播" to -55f,
+                        "远处广播" to -55f,
                         "日常均衡" to -48f,
                         "安静近场" to -36f
                     ).forEach { (label, targetDb) ->
                         val active = abs(state.scenarioControl.vadSensitivityDb - targetDb) < 2f
                         Surface(
+                            selected = active,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdateControl { it.copy(vadSensitivityDb = targetDb) }
+                            },
                             color = if (active) c.accentSoft else c.cardBgSoft,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(0.5.dp, if (active) c.accent else c.cardBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onUpdateControl { it.copy(vadSensitivityDb = targetDb) }
-                                }
+                            shape = PixelFrame,
+                            border = BorderStroke(1.dp, if (active) c.accent else c.cardBorder),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
                                 Text(
                                     text = label,
                                     color = if (active) c.accent else c.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -222,7 +245,7 @@ fun TransparencyScreen(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "向左更灵敏（远场弱广播建议 -52 dBFS 或更低），向右减少安静背景的处理；请在实际环境中调整。",
+                    text = "向左调更灵敏，向右调可减少背景声干扰。远处广播建议用 -52 dBFS 或更低。",
                     color = c.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -273,14 +296,14 @@ fun TransparencyScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
-                        .clip(RoundedCornerShape(99.dp)),
+                        .clip(PixelFrame),
                     color = c.accent,
                     trackColor = c.divider
                 )
                 Spacer(Modifier.height(10.dp))
                 Surface(
                     color = c.cardBgSoft,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = PixelFrame,
                     border = BorderStroke(0.5.dp, c.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -402,14 +425,10 @@ private fun ToggleRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(label, color = c.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = c.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+            Text(label, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = c.textSecondary, fontSize = 13.sp, lineHeight = 19.sp)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = echoSwitchColors()
-        )
+        PixelSwitchMark(checked)
     }
 }
 
@@ -422,7 +441,7 @@ private fun StatTile(
     val c = EchoTheme.colors
     Surface(
         color = c.cardBgSoft,
-        shape = RoundedCornerShape(14.dp),
+        shape = PixelFrame,
         modifier = modifier
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

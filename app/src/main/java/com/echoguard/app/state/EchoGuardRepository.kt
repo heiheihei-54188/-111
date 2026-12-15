@@ -102,6 +102,7 @@ class EchoGuardRepository(context: Context) {
         val modelInstallPercent: Int = 0,
         val modelStatusMessage: String = "等待初始化端侧离线 AI 模型…",
         val areModelsReady: Boolean = false,
+        val modelLoadFailed: Boolean = false,
         val isDialectModelReady: Boolean = false,
         val isAirplaneModeOn: Boolean = false,
         val bluetoothStatus: BluetoothStatus = BluetoothStatus(),
@@ -307,7 +308,7 @@ class EchoGuardRepository(context: Context) {
     fun bootstrapOfflineModels() {
         if (bootstrapJob?.isActive == true) return
         bootstrapJob = scope.launch {
-            _uiState.update { it.copy(modelStatusMessage = "正在部署本地离线声学模型…", modelInstallPercent = 5) }
+            _uiState.update { it.copy(modelStatusMessage = "正在部署本地离线声学模型…", modelInstallPercent = 5, modelLoadFailed = false) }
             val voskDirResult = AssetModelInstaller.ensureVoskModelReady(appContext) { pct, msg ->
                 _uiState.update { it.copy(modelInstallPercent = pct, modelStatusMessage = msg) }
             }
@@ -327,6 +328,7 @@ class EchoGuardRepository(context: Context) {
             _uiState.update {
                 it.copy(
                     areModelsReady = ready,
+                    modelLoadFailed = !ready,
                     modelInstallPercent = if (ready) 100 else it.modelInstallPercent,
                     modelStatusMessage = statusMsg
                 )
