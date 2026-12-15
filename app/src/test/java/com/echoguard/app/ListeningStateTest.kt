@@ -5,6 +5,8 @@ import com.echoguard.app.core.domain.MatchLevel
 import com.echoguard.app.core.domain.TaskCategory
 import com.echoguard.app.core.domain.WatchTask
 import com.echoguard.app.state.EchoGuardRepository.ScenarioControlState
+import com.echoguard.app.state.EchoGuardRepository.UiState
+import com.echoguard.app.state.needsMaintenance
 import com.echoguard.app.ui.screens.formatDeadline
 import com.echoguard.app.ui.screens.listeningTargets
 import com.echoguard.app.ui.screens.playbackRemainingMs
@@ -82,5 +84,17 @@ class ListeningStateTest {
                 assertEquals(true, category.defaultTtlMinutes in options)
             }
         }
+    }
+
+    @Test fun idlePhoneDoesNotPollButSavedTasksAndSnapshotsKeepTheirOwnLifetimes() {
+        val idle = UiState(tasks = listOf(number))
+        assertEquals(false, idle.needsMaintenance())
+        assertEquals(true, idle.copy(isMonitoring = true).needsMaintenance())
+        assertEquals(true, idle.copy(isLanSyncEnabled = true).needsMaintenance())
+        val event = AlertEvent("demo", "A38", "n", "A38", "请取餐", .8f, MatchLevel.FUZZY_SUSPECT,
+            hasCachedAudio = true)
+        assertEquals(true, idle.copy(recentEvents = listOf(event)).needsMaintenance())
+        assertEquals(true, idle.copy(activeCapsuleEvent = event).needsMaintenance())
+        assertEquals(false, idle.copy(recentEvents = listOf(event.copy(hasCachedAudio = false))).needsMaintenance())
     }
 }

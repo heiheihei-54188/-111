@@ -32,7 +32,7 @@ internal fun RiverOpening(onFinish: () -> Unit) {
     val clock = remember { Animatable(0f) }
     val finish by rememberUpdatedState(onFinish)
     LaunchedEffect(Unit) {
-        clock.animateTo(1f, tween(1400, easing = LinearEasing))
+        clock.animateTo(1f, tween(800, easing = LinearEasing))
         finish()
     }
     OpeningFrame(clock.value, onFinish)

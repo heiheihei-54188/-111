@@ -151,7 +151,11 @@ fun TransparencyScreen(
                 EchoInsetDivider(startIndent = 20.dp, endIndent = 20.dp)
                 ToggleRow(
                     label = "方言与口音辅助识别",
-                    subtitle = if (state.isDialectModelReady) "补充识别四川话等口音，仅提示核对，可能增加耗电。" else "方言模型正在准备或暂不可用，普通语音识别仍可使用。",
+                    subtitle = when {
+                        !state.scenarioControl.enableDialectReview -> "已关闭。下次冷启动将跳过方言模型加载。"
+                        state.isDialectModelReady -> "补充识别四川话等口音，仅提示核对，可能增加耗电。"
+                        else -> "方言模型正在准备或暂不可用，普通语音识别仍可使用。"
+                    },
                     checked = state.scenarioControl.enableDialectReview
                 ) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -182,7 +186,7 @@ fun TransparencyScreen(
             EchoCard(contentPadding = PaddingValues(vertical = 4.dp)) {
                 ToggleRow(
                     label = "启动时播放山水动画",
-                    subtitle = "轻触画面可跳过。返回应用或分享票据时不播放。",
+                    subtitle = "轻触可跳过。有已存任务、返回应用或分享票据时不播放。",
                     checked = openingEnabled,
                     onChange = onOpeningChanged
                 )

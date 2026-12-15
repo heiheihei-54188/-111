@@ -38,6 +38,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }.onFailure { repo.reportError("无法开始监听，请回到首页重试：" + it.message) }
     }
 
+    fun setWaveformVisible(visible: Boolean) = repo.setWaveformVisible(visible)
+
     fun refreshEnvironment() = repo.refreshDeviceEnvironment()
 
     fun replayLast5Seconds(useEnhanced: Boolean = true) =

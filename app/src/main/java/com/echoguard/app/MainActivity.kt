@@ -77,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.echoguard.app.core.domain.AlertEvent
 import com.echoguard.app.service.SystemAlertNotifier
 import com.echoguard.app.ui.MainViewModel
@@ -124,7 +125,7 @@ class MainActivity : ComponentActivity() {
         val animationEnabled = uiPrefs.getBoolean("show_opening", true)
         showOpening = firstEntry && savedInstanceState == null && intent.action == Intent.ACTION_MAIN &&
             isTaskRoot && animationEnabled && ValueAnimator.areAnimatorsEnabled() &&
-            !viewModel.uiState.value.isMonitoring
+            viewModel.uiState.value.let { !it.isMonitoring && it.tasks.isEmpty() }
         firstEntry = false
         setContent {
             var playOnLaunch by remember { mutableStateOf(animationEnabled) }
@@ -237,6 +238,10 @@ private fun EchoGuardRootScreen(
     val pageStates = rememberSaveableStateHolder()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    LifecycleStartEffect(viewModel, selectedTab) {
+        viewModel.setWaveformVisible(selectedTab == NavTab.HOME.ordinal)
+        onStopOrDispose { viewModel.setWaveformVisible(false) }
+    }
     BackHandler(enabled = selectedTab != NavTab.HOME.ordinal) {
         selectedTab = if (selectedTab == NavTab.PITCH.ordinal) NavTab.PRIVACY.ordinal else NavTab.HOME.ordinal
     }

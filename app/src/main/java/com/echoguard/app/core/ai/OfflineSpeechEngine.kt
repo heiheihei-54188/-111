@@ -29,7 +29,7 @@ class OfflineSpeechEngine {
     private var model: Model? = null
     private var recognizer: Recognizer? = null
     private var biasedRecognizer: Recognizer? = null
-    private var currentGrammarSignature: String = ""
+    private var grammarKeywords: List<String> = emptyList()
     private var lastPartialSignature: String = ""
 
     @Volatile
@@ -53,9 +53,12 @@ class OfflineSpeechEngine {
     @Synchronized
     fun updateHotwordGrammar(activeTasks: List<WatchTask>) {
         val loadedModel = model ?: return
-        val signature = activeTasks.map { it.keyword }.sorted().joinToString("|")
-        if (signature == currentGrammarSignature) return
-        currentGrammarSignature = signature
+        // Most frames share the same ordered keywords. Avoid sorting and joining on each one.
+        if (activeTasks.size == grammarKeywords.size &&
+            activeTasks.indices.all { activeTasks[it].keyword == grammarKeywords[it] }) return
+        val previous = grammarKeywords
+        grammarKeywords = activeTasks.map { it.keyword }
+        if (previous.size == grammarKeywords.size && previous.sorted() == grammarKeywords.sorted()) return
 
         runCatching { biasedRecognizer?.close() }
         biasedRecognizer = null
@@ -305,7 +308,7 @@ class OfflineSpeechEngine {
         recognizer = null
         biasedRecognizer = null
         model = null
-        currentGrammarSignature = ""
+        grammarKeywords = emptyList()
     }
 
     private fun extractJsonField(jsonStr: String, key: String): String {

@@ -100,8 +100,10 @@ class EchoGuardAudioService : Service() {
 
         notificationObserveJob = serviceScope.launch {
             repo.uiState
-                .map { state ->
-                    state.tasks.filter { it.isActive && !it.isExpired() }.map { it.keyword }
+                .map { it.tasks }
+                .distinctUntilChanged()
+                .map { tasks ->
+                    tasks.filter { it.isActive && !it.isExpired() }.map { it.keyword }
                 }
                 .distinctUntilChanged()
                 .collect { activeKeywords ->
