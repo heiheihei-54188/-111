@@ -47,21 +47,21 @@ data class EchoPalette(
 /** 日间旗舰极简主题（默认） */
 val LightEchoPalette = EchoPalette(
     isDark = false,
-    bgBase = Color(0xFFF2F4F7),
+    bgBase = Color(0xFFF3F6F7),
     surfaceNav = Color(0xFFFFFFFF),
     cardBg = Color(0xFFFFFFFF),
     cardBgSoft = Color(0xFFF4F6F9),
     cardBorder = Color(0xFFE6E9EF),
     divider = Color(0xFFEBEEF3),
-    accent = Color(0xFF0B6E82),
-    accentSoft = Color(0xFFE6F2F5),
-    emerald = Color(0xFF0D9488),
+    accent = Color(0xFF006B65),
+    accentSoft = Color(0xFFDEF3ED),
+    emerald = Color(0xFF00796C),
     emeraldSoft = Color(0xFFE7F5F3),
-    amber = Color(0xFFD97706),
+    amber = Color(0xFF925000),
     amberSoft = Color(0xFFFCF3E3),
     rose = Color(0xFFDC2626),
     roseSoft = Color(0xFFFDECEC),
-    textPrimary = Color(0xFF101828),
+    textPrimary = Color(0xFF172F36),
     textSecondary = Color(0xFF556070),
     textMuted = Color(0xFF626D7C),
     onAccent = Color(0xFFFFFFFF)
@@ -76,15 +76,15 @@ val DarkEchoPalette = EchoPalette(
     cardBgSoft = Color(0xFF1C2028),
     cardBorder = Color(0xFF222730),
     divider = Color(0xFF222730),
-    accent = Color(0xFF38BDF8),
-    accentSoft = Color(0xFF132836),
+    accent = Color(0xFF89E5CF),
+    accentSoft = Color(0xFF153833),
     emerald = Color(0xFF34D399),
     emeraldSoft = Color(0xFF122C25),
     amber = Color(0xFFFBBF24),
     amberSoft = Color(0xFF2E2614),
     rose = Color(0xFFF87171),
     roseSoft = Color(0xFF311B1D),
-    textPrimary = Color(0xFFF2F4F7),
+    textPrimary = Color(0xFFF3F6F7),
     textSecondary = Color(0xFF9AA4B2),
     textMuted = Color(0xFF9BA9BA),
     onAccent = Color(0xFF061621)
@@ -107,13 +107,13 @@ object EchoColors {
     val CardBgElevated = Color(0xFF1C2028)
     val CardBorder = Color(0xFF222730)
 
-    val Cyan = Color(0xFF0B6E82)
-    val Emerald = Color(0xFF0D9488)
-    val Amber = Color(0xFFD97706)
+    val Cyan = Color(0xFF006B65)
+    val Emerald = Color(0xFF00796C)
+    val Amber = Color(0xFF925000)
     val Rose = Color(0xFFDC2626)
-    val Indigo = Color(0xFF0B6E82)
+    val Indigo = Color(0xFF006B65)
 
-    val TextPrimary = Color(0xFF101828)
+    val TextPrimary = Color(0xFF172F36)
     val TextSecondary = Color(0xFF556070)
     val TextMuted = Color(0xFF8A94A3)
 }
