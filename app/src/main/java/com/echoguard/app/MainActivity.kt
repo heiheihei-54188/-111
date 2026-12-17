@@ -1,6 +1,8 @@
 package com.echoguard.app
 
 import android.Manifest
+import android.animation.ValueAnimator
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -35,17 +37,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -72,7 +66,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.echoguard.app.core.domain.AlertEvent
 import com.echoguard.app.service.SystemAlertNotifier
 import com.echoguard.app.ui.MainViewModel
@@ -97,6 +91,9 @@ import com.echoguard.app.ui.screens.WearSpatialScreen
 import com.echoguard.app.ui.screens.allows
 import com.echoguard.app.ui.screens.listeningTargets
 import com.echoguard.app.ui.theme.EchoGuardTheme
+import com.echoguard.app.ui.components.Motif
+import com.echoguard.app.ui.components.PixelIcon
+import com.echoguard.app.ui.components.RiverOpening
 import com.echoguard.app.ui.theme.EchoTheme
 import java.io.File
 import kotlinx.coroutines.launch
@@ -108,6 +105,12 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private var showOpening by mutableStateOf(false)
+
+    private companion object {
+        // A notification or share opening the process consumes the launch too.
+        var firstEntry = true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -119,7 +122,13 @@ class MainActivity : ComponentActivity() {
             handleIncomingShareIntent(intent)
         }
         val uiPrefs = getSharedPreferences("echo_ui_prefs", Context.MODE_PRIVATE)
+        val animationEnabled = uiPrefs.getBoolean("show_opening", true)
+        showOpening = firstEntry && savedInstanceState == null && intent.action == Intent.ACTION_MAIN &&
+            isTaskRoot && animationEnabled && ValueAnimator.areAnimatorsEnabled() &&
+            viewModel.uiState.value.let { !it.isMonitoring && it.tasks.isEmpty() }
+        firstEntry = false
         setContent {
+            var playOnLaunch by remember { mutableStateOf(animationEnabled) }
             var isDarkTheme by remember { mutableStateOf(uiPrefs.getBoolean("dark_theme", false)) }
 
             DisposableEffect(isDarkTheme) {
@@ -139,23 +148,41 @@ class MainActivity : ComponentActivity() {
             }
 
             EchoGuardTheme(darkTheme = isDarkTheme) {
-                EchoGuardRootScreen(
-                    viewModel = viewModel,
-                    isDarkTheme = isDarkTheme,
-                    onToggleTheme = {
-                        val next = !isDarkTheme
-                        isDarkTheme = next
-                        uiPrefs.edit().putBoolean("dark_theme", next).apply()
+                Box(Modifier.fillMaxSize()) {
+                    Box(if (showOpening) Modifier.clearAndSetSemantics {} else Modifier) {
+                        EchoGuardRootScreen(
+                            viewModel = viewModel,
+                            isDarkTheme = isDarkTheme,
+                            onToggleTheme = {
+                                isDarkTheme = !isDarkTheme
+                                uiPrefs.edit().putBoolean("dark_theme", isDarkTheme).apply()
+                            },
+                            openingEnabled = playOnLaunch,
+                            onOpeningChanged = {
+                                playOnLaunch = it
+                                uiPrefs.edit().putBoolean("show_opening", it).apply()
+                            }
+                        )
                     }
-                )
+                    if (showOpening) {
+                        BackHandler { showOpening = false }
+                        RiverOpening { showOpening = false }
+                    }
+                }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        showOpening = false
         setIntent(intent)
         handleIncomingShareIntent(intent)
+    }
+
+    override fun onPause() {
+        showOpening = false
+        super.onPause()
     }
 
     override fun onResume() {
@@ -188,19 +215,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class NavTab(val label: String, val icon: ImageVector) {
-    HOME("监听", Icons.Rounded.GraphicEq),
-    ALERTS("提醒", Icons.Rounded.Notifications),
-    WEAR("设备", Icons.Rounded.Watch),
-    PRIVACY("设置", Icons.Rounded.Settings),
-    PITCH("实验", Icons.Rounded.Science)
+private enum class NavTab(val label: String, val icon: Motif) {
+    HOME("监听", Motif.Listen),
+    ALERTS("提醒", Motif.Bell),
+    WEAR("设备", Motif.Watch),
+    PRIVACY("设置", Motif.Gear),
+    PITCH("实验", Motif.Brush)
 }
 
 @Composable
 private fun EchoGuardRootScreen(
     viewModel: MainViewModel,
     isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    openingEnabled: Boolean,
+    onOpeningChanged: (Boolean) -> Unit
 ) {
     val ctx = LocalContext.current
     val c = EchoTheme.colors
@@ -209,6 +238,10 @@ private fun EchoGuardRootScreen(
     val pageStates = rememberSaveableStateHolder()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    LifecycleStartEffect(viewModel, selectedTab) {
+        viewModel.setWaveformVisible(selectedTab == NavTab.HOME.ordinal)
+        onStopOrDispose { viewModel.setWaveformVisible(false) }
+    }
     BackHandler(enabled = selectedTab != NavTab.HOME.ordinal) {
         selectedTab = if (selectedTab == NavTab.PITCH.ordinal) NavTab.PRIVACY.ordinal else NavTab.HOME.ordinal
     }
@@ -407,39 +440,37 @@ private fun EchoGuardRootScreen(
                                 selected = selected,
                                 onClick = { selectedTab = tab.ordinal },
                                 icon = {
-                                    BadgedBox(
-                                        badge = {
-                                            if (showLiveDot) {
-                                                Badge(
-                                                    containerColor = c.emerald,
-                                                    modifier = Modifier.size(7.dp)
-                                                )
-                                            }
+                                    Box(Modifier.size(38.dp, 24.dp), contentAlignment = Alignment.Center) {
+                                        if (showLiveDot) {
+                                            Badge(
+                                                containerColor = c.emerald,
+                                                modifier = Modifier.align(Alignment.TopEnd).size(7.dp)
+                                            )
                                         }
-                                    ) {
-                                        Icon(
-                                            imageVector = tab.icon,
-                                            contentDescription = when {
+                                        PixelIcon(
+                                            motif = tab.icon,
+                                            tint = if (selected) c.accent else c.textSecondary,
+                                            description = when {
                                                 tab == NavTab.ALERTS && showLiveDot -> "有可回放的提醒"
                                                 tab == NavTab.HOME && showLiveDot -> "麦克风已开启"
                                                 tab == NavTab.WEAR && showLiveDot -> "设备已连接"
                                                 else -> null
                                             },
-                                            modifier = Modifier.size(21.dp)
+                                            modifier = Modifier.size(23.dp)
                                         )
                                     }
                                 },
                                 label = {
                                     Text(
                                         text = tab.label,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = c.accent,
                                     selectedTextColor = c.accent,
-                                    indicatorColor = c.accentSoft,
+                                    indicatorColor = Color.Transparent,
                                     unselectedIconColor = c.textMuted,
                                     unselectedTextColor = c.textMuted
                                 )
@@ -627,6 +658,8 @@ private fun EchoGuardRootScreen(
                                     state = uiState,
                                     isDarkTheme = isDarkTheme,
                                     onToggleTheme = onToggleTheme,
+                                    openingEnabled = openingEnabled,
+                                    onOpeningChanged = onOpeningChanged,
                                     onClearBuffer = { viewModel.clearRingBuffer() },
                                     onClearCalibrationHistory = { viewModel.clearCalibrationHistory() },
                                     onOpenDiagnostics = { selectedTab = NavTab.PITCH.ordinal },

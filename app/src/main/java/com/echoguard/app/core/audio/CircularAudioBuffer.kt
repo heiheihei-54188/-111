@@ -22,6 +22,8 @@ class CircularAudioBuffer(
     val memoryBytes: Int = capacitySamples * Short.SIZE_BYTES
 
     private val buffer = ShortArray(capacitySamples)
+    // Cache only complete physical blocks. Partial edges are scanned exactly, even across wrap.
+    private val blockPeaks = IntArray((capacitySamples + BLOCK - 1) / BLOCK) { -1 }
     private var writeIndex: Int = 0
     private var totalWrittenSamples: Long = 0L
 
@@ -56,8 +58,10 @@ class CircularAudioBuffer(
         val startOffset = if (validLength > capacitySamples) validLength - capacitySamples else 0
         val count = validLength - startOffset
         val first = min(count, capacitySamples - writeIndex)
+        blockPeaks.fill(-1, writeIndex / BLOCK, (writeIndex + first - 1) / BLOCK + 1)
         System.arraycopy(samples, startOffset, buffer, writeIndex, first)
         if (first < count) {
+            blockPeaks.fill(-1, 0, (count - first - 1) / BLOCK + 1)
             System.arraycopy(samples, startOffset + first, buffer, 0, count - first)
         }
         writeIndex = (writeIndex + count) % capacitySamples
@@ -118,16 +122,33 @@ class CircularAudioBuffer(
         for (barIdx in 0 until bars) {
             val start = (barIdx * step).coerceAtMost(count - 1)
             val end = ((barIdx + 1) * step).coerceAtMost(count)
-            var peak = 0
-            for (i in start until end) {
-                var pos = readIdx + i
-                if (pos >= capacitySamples) pos -= capacitySamples
-                val sampleAbs = abs(buffer[pos].toInt())
-                if (sampleAbs > peak) peak = sampleAbs
-            }
+            var pos = readIdx + start
+            if (pos >= capacitySamples) pos -= capacitySamples
+            val first = min(end - start, capacitySamples - pos)
+            var peak = peakInRange(pos, pos + first)
+            if (first < end - start) peak = maxOf(peak, peakInRange(0, end - start - first))
             out.add((peak / 14000f).coerceIn(0.04f, 1.0f))
         }
         return out
+    }
+
+    private fun peakInRange(start: Int, end: Int): Int {
+        var i = start
+        var peak = 0
+        while (i < end && i % BLOCK != 0) peak = maxOf(peak, abs(buffer[i++].toInt()))
+        while (i + BLOCK <= end) {
+            val block = i / BLOCK
+            var value = blockPeaks[block]
+            if (value < 0) {
+                value = 0
+                for (j in i until i + BLOCK) value = maxOf(value, abs(buffer[j].toInt()))
+                blockPeaks[block] = value
+            }
+            peak = maxOf(peak, value)
+            i += BLOCK
+        }
+        while (i < end) peak = maxOf(peak, abs(buffer[i++].toInt()))
+        return peak
     }
 
     /** 获取当前已缓冲的有效秒数（0f..15f）。 */
@@ -141,11 +162,13 @@ class CircularAudioBuffer(
     @Synchronized
     fun clear() {
         buffer.fill(0)
+        blockPeaks.fill(-1)
         writeIndex = 0
         totalWrittenSamples = 0L
     }
 
     companion object {
+        private const val BLOCK = 64
         const val DEFAULT_SAMPLE_RATE = 16_000
         const val DEFAULT_DURATION_SECONDS = 15
         const val DEFAULT_PRE_ROLL_MS = 2_000L

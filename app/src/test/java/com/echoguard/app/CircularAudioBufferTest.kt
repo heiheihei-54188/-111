@@ -47,4 +47,32 @@ class CircularAudioBufferTest {
         assertEquals(0f, ring.bufferedSeconds(), 0.001f)
         assertEquals(0, ring.readLastMillis(5_000L).size)
     }
+
+    @Test fun cachedWaveformEqualsFullScanAcrossWrapOverwriteAndClear() {
+        val ring = CircularAudioBuffer(997, 3)
+        val random = kotlin.random.Random(42)
+        repeat(240) { n ->
+            if (n % 47 == 0) ring.clear()
+            val frame = ShortArray(if (n % 29 == 0) 3800 else random.nextInt(1, 413)) {
+                random.nextInt(-11000, 11001).toShort()
+            }
+            if (n % 5 == 0) frame[0] = Short.MIN_VALUE
+            ring.write(frame)
+            for (bars in listOf(1, 7, 36)) {
+                val audio = ring.readLastMillis(2400)
+                val step = (audio.size / bars).coerceAtLeast(1)
+                val expected = List(bars) { bar ->
+                    val from = (bar * step).coerceAtMost(audio.lastIndex)
+                    val to = ((bar + 1) * step).coerceAtMost(audio.size)
+                    val max = (from until to).maxOf { kotlin.math.abs(audio[it].toInt()) }
+                    (max / 14000f).coerceIn(.04f, 1f)
+                }
+                assertEquals(expected, ring.recentWaveformPeaks(bars))
+            }
+        }
+        ring.clear()
+        assertEquals(List(36) { .04f }, ring.recentWaveformPeaks())
+        ring.write(ShortArray(3000))
+        assertEquals(listOf(.04f), ring.recentWaveformPeaks(1))
+    }
 }

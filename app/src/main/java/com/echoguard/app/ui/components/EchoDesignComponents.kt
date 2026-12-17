@@ -2,7 +2,6 @@ package com.echoguard.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -57,21 +53,20 @@ fun EchoScreenBackground(
 }
 
 /**
- * 无框感大圆角平面卡片：靠背景与卡片的干净明度差自然成形，辅以 0.5dp 柔和边界。
+ * 像素折角纸面。
  */
 @Composable
 fun EchoCard(
     modifier: Modifier = Modifier,
     containerColor: Color = EchoTheme.colors.cardBg,
     borderColor: Color = EchoTheme.colors.cardBorder,
-    cornerRadius: Dp = 20.dp,
     contentPadding: PaddingValues = PaddingValues(20.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
         color = containerColor,
-        shape = RoundedCornerShape(cornerRadius),
-        border = BorderStroke(0.5.dp, borderColor),
+        shape = PixelFrame,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -84,7 +79,7 @@ fun EchoCard(
 }
 
 /**
- * 旗舰系统级极简页头：拉大顶部呼吸留白，主标题 28sp，右侧配轻柔圆形主题切换按钮。
+ * 日月图标切换山水昼夜。
  */
 @Composable
 fun EchoPageHeader(
@@ -106,40 +101,31 @@ fun EchoPageHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = title,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = c.textPrimary,
-                letterSpacing = (-0.5).sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PixelIcon(Motif.Lantern, modifier = Modifier.size(27.dp, 32.dp))
+                Text(title, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
+            }
             Text(
                 text = subtitle,
                 fontSize = 13.sp,
                 color = c.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 18.sp
+                lineHeight = 19.sp
             )
         }
         Spacer(Modifier.width(12.dp))
-        Surface(
-            color = c.cardBg,
-            shape = CircleShape,
-            border = BorderStroke(0.5.dp, c.cardBorder),
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onToggleTheme)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = if (isDarkTheme) "切换浅色主题" else "切换深色主题",
-                    tint = c.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+        DayNightButton(isDarkTheme, onToggleTheme)
+    }
+}
+
+@Composable
+internal fun DayNightButton(dark: Boolean, toggle: () -> Unit) {
+    val c = EchoTheme.colors
+    Surface(onClick = toggle, shape = PixelFrame, color = c.cardBg, border = BorderStroke(1.dp, c.cardBorder),
+        modifier = Modifier.size(48.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            PixelIcon(if (dark) Motif.Sun else Motif.Moon,
+                if (dark) c.signal else c.textPrimary, Modifier.size(22.dp),
+                if (dark) "切换浅色主题" else "切换深色主题")
         }
     }
 }
@@ -161,7 +147,8 @@ fun EchoSectionHeader(
     ) {
         Text(
             text = title,
-            fontSize = 16.sp,
+            modifier = Modifier.weight(1f),
+            fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
             color = EchoTheme.colors.textPrimary
         )

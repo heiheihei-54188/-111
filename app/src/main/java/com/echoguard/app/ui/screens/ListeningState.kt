@@ -43,3 +43,17 @@ internal fun formatDeadline(
     }
     return prefix + end.format(DateTimeFormatter.ofPattern("HH:mm")) + " 结束"
 }
+
+internal fun TaskCategory.quickDurations(): List<Int> = when (this) {
+    TaskCategory.QUEUE_NUMBER -> listOf(15, 30, 60)
+    TaskCategory.STATION_GATE -> listOf(60, 120, 180)
+    TaskCategory.CUSTOM -> listOf(30, 60, 120)
+    TaskCategory.PERSONAL_NAME -> emptyList()
+}
+
+internal fun replayLabel(playing: Boolean, bufferedSeconds: Float): String = when {
+    playing -> "停止回放"
+    bufferedSeconds <= 0f -> "等待录音"
+    bufferedSeconds < 1f -> "重听片段"
+    else -> "重听 " + bufferedSeconds.toInt().coerceAtMost(5) + " 秒"
+}

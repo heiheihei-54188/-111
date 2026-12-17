@@ -64,6 +64,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -102,6 +107,7 @@ class EchoGuardRepository(context: Context) {
         val modelInstallPercent: Int = 0,
         val modelStatusMessage: String = "等待初始化端侧离线 AI 模型…",
         val areModelsReady: Boolean = false,
+        val modelLoadFailed: Boolean = false,
         val isDialectModelReady: Boolean = false,
         val isAirplaneModeOn: Boolean = false,
         val bluetoothStatus: BluetoothStatus = BluetoothStatus(),
@@ -226,6 +232,13 @@ class EchoGuardRepository(context: Context) {
     data class CapturedFrame(val samples: ShortArray, val endSample: Long, val session: Long)
 
     @Volatile private var lastHazardTriggerMs = 0L
+    private val environmentRequests = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var waveformVisible = false
+
+    fun setWaveformVisible(visible: Boolean) {
+        waveformVisible = visible
+    }
+
     private var lastEnvRefreshMs = 0L
     private var lastTelemetryUiMs = 0L
 
@@ -253,11 +266,32 @@ class EchoGuardRepository(context: Context) {
         val code = stateStore.pairingCode()
         crossDeviceSyncBus.configurePairingCode(code)
         _uiState.update { it.copy(pairingCode = AuthenticatedSyncCodec.displayCode(code)) }
+        // Expire saved tasks even with no microphone service. A new task replaces the pending timer.
         scope.launch {
-            while (true) {
+            uiState.map { it.tasks }.distinctUntilChanged().collectLatest { tasks ->
+                val deadline = tasks.mapNotNull { it.expiresAtMs }.minOrNull() ?: return@collectLatest
+                while (isActive) {
+                    val now = System.currentTimeMillis()
+                    if (now >= deadline) {
+                        pruneExpiredTasks(now)
+                        break
+                    }
+                    delay(minOf(deadline - now, 60_000L)) // recheck wall-clock adjustments
+                }
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            for (request in environmentRequests) {
+                readDeviceEnvironment()
+                evaluateScoFallbackIfNeeded()
+            }
+        }
+        scope.launch {
+            while (isActive) {
+                // Demo alerts also retain short-lived snapshots while the microphone is off.
+                if (!uiState.value.needsMaintenance()) uiState.first { it.needsMaintenance() }
                 delay(1000)
                 val now = System.currentTimeMillis()
-                pruneExpiredTasks(now)
                 synchronized(eventAudioSnapshots) {
                     snapshotTimes.filterValues { now - it > 15_000 }.keys.toList().forEach { id ->
                         eventAudioSnapshots.remove(id)?.let { it.first.fill(0); it.second.fill(0) }
@@ -265,18 +299,27 @@ class EchoGuardRepository(context: Context) {
                     }
                 }
                 val available = synchronized(eventAudioSnapshots) { eventAudioSnapshots.keys.toSet() }
-                _uiState.update { state -> state.copy(
-                    subtitles = state.subtitles.filter { now - it.timestampMs <= 15_000 },
-                    recentEvents = state.recentEvents.map { it.copy(hasCachedAudio = it.id in available) },
-                    connectedWearIp = crossDeviceSyncBus.connectedPeer(),
-                    activeCapsuleEvent = state.activeCapsuleEvent?.takeIf { now - it.timestampMs < 12_000 }
-                        ?.let { it.copy(hasCachedAudio = it.id in available) }
-                ) }
-                if (_uiState.value.activeCapsuleEvent == null) floatingCapsule.dismiss()
-                if (now - lastEnvRefreshMs >= 3000L) {
+                val hadCapsule = uiState.value.activeCapsuleEvent != null
+                val peer = crossDeviceSyncBus.connectedPeer()
+                _uiState.update { state ->
+                    if (state.subtitles.isEmpty() && state.recentEvents.isEmpty() &&
+                        state.activeCapsuleEvent == null && state.connectedWearIp == peer) return@update state
+                    state.copy(
+                        subtitles = state.subtitles.filter { now - it.timestampMs <= 15_000 },
+                        recentEvents = state.recentEvents.map { event ->
+                            val cached = event.id in available
+                            if (cached == event.hasCachedAudio) event else event.copy(hasCachedAudio = cached)
+                        },
+                        connectedWearIp = peer,
+                        activeCapsuleEvent = state.activeCapsuleEvent?.takeIf { now - it.timestampMs < 12_000 }
+                            ?.let { it.copy(hasCachedAudio = it.id in available) }
+                    )
+                }
+                if (hadCapsule && uiState.value.activeCapsuleEvent == null) floatingCapsule.dismiss()
+                val state = uiState.value
+                if ((state.isMonitoring || state.isLanSyncEnabled) && now - lastEnvRefreshMs >= 3000L) {
                     lastEnvRefreshMs = now
                     refreshDeviceEnvironment()
-                    evaluateScoFallbackIfNeeded()
                 }
             }
         }
@@ -307,7 +350,7 @@ class EchoGuardRepository(context: Context) {
     fun bootstrapOfflineModels() {
         if (bootstrapJob?.isActive == true) return
         bootstrapJob = scope.launch {
-            _uiState.update { it.copy(modelStatusMessage = "正在部署本地离线声学模型…", modelInstallPercent = 5) }
+            _uiState.update { it.copy(modelStatusMessage = "正在部署本地离线声学模型…", modelInstallPercent = 5, modelLoadFailed = false) }
             val voskDirResult = AssetModelInstaller.ensureVoskModelReady(appContext) { pct, msg ->
                 _uiState.update { it.copy(modelInstallPercent = pct, modelStatusMessage = msg) }
             }
@@ -327,11 +370,15 @@ class EchoGuardRepository(context: Context) {
             _uiState.update {
                 it.copy(
                     areModelsReady = ready,
+                    modelLoadFailed = !ready,
                     modelInstallPercent = if (ready) 100 else it.modelInstallPercent,
                     modelStatusMessage = statusMsg
                 )
             }
             if (ready && isActive) {
+                // Honour a saved opt-out before touching the 100 MB dialect model.
+                // StateFlow.first suspends without polling and resumes on opt-in.
+                uiState.first { it.scenarioControl.enableDialectReview }
                 val dialectDirResult = AssetModelInstaller.ensureDialectModelReady(appContext)
                 val dialectInit = dialectDirResult.fold(
                     onSuccess = { dir -> dialectSpeechEngine.initialize(dir) },
@@ -353,6 +400,10 @@ class EchoGuardRepository(context: Context) {
 
     /** 更新飞行模式、蓝牙耳机连接状态与跨应用悬浮窗授权状态。 */
     fun refreshDeviceEnvironment() {
+        environmentRequests.trySend(Unit)
+    }
+
+    private fun readDeviceEnvironment() {
         val isAirplane = runCatching {
             Settings.Global.getInt(appContext.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0
         }.getOrDefault(false)
@@ -391,13 +442,15 @@ class EchoGuardRepository(context: Context) {
             )
         }
 
+        val overlay = floatingCapsule.canDrawOverlay()
+        val lanIp = if (crossDeviceSyncBus.isEnabled) CrossDeviceSyncBus.findLocalLanIp() else null
         _uiState.update {
             it.copy(
                 isAirplaneModeOn = isAirplane,
                 bluetoothStatus = btStatus,
-                hasOverlayPermission = floatingCapsule.canDrawOverlay(),
+                hasOverlayPermission = overlay,
                 isScoFallbackActive = scoFallbackController.isScoFallbackActive,
-                localLanIp = CrossDeviceSyncBus.findLocalLanIp() ?: "未连局域网"
+                localLanIp = lanIp ?: "未连局域网"
             )
         }
     }
@@ -506,16 +559,26 @@ class EchoGuardRepository(context: Context) {
         val nowMs = System.currentTimeMillis()
         val elapsedMs = android.os.SystemClock.elapsedRealtime()
         val scenario = _uiState.value.scenarioControl
-        val working = frame.samples.copyOf()
+        // captureAudioFrame already copied the recorder buffer and wrote raw PCM to the ring.
+        // This queue has a single consumer and owns this working copy.
+        val working = frame.samples
         if (_uiState.value.sensorTelemetry.pickupMode == PickupMode.POCKET_OCCLUDED) highPassFilter.processInPlace(working)
         val preGain = if (scenario.enableFarFieldBoost) farFieldBooster.processInPlace(working) else 1.0f
         val decision = vadGate.evaluate(working, nowMs = frame.endSample * 1000 / 16000)
         if (decision.shouldWakeAiEngine != wasAiAwake || elapsedMs - lastTelemetryUiMs >= 180L) {
             lastTelemetryUiMs = elapsedMs
-            _uiState.update { it.copy(currentRmsDb = decision.rmsDb,
-                vadSleepRatioPercent = decision.sleepRatioPercent, totalVadFrames = vadGate.totalFrames,
-                wakingVadFrames = vadGate.totalFrames - vadGate.sleepingFrames,
-                waveformBars = audioBuffer.recentWaveformPeaks(), bufferedSeconds = audioBuffer.bufferedSeconds()) }
+            // Keep waveform scans out of retries of StateFlow.update and out of background listening.
+            val peaks = if (waveformVisible) audioBuffer.recentWaveformPeaks() else null
+            val seconds = audioBuffer.bufferedSeconds()
+            _uiState.update {
+                if (frame.session != captureSession || !it.isMonitoring) return@update it
+                it.copy(
+                    currentRmsDb = decision.rmsDb,
+                    vadSleepRatioPercent = decision.sleepRatioPercent, totalVadFrames = vadGate.totalFrames,
+                    wakingVadFrames = vadGate.totalFrames - vadGate.sleepingFrames,
+                    waveformBars = peaks ?: it.waveformBars, bufferedSeconds = seconds
+                )
+            }
         }
 
         // Sound-event detection runs asynchronously off the speech inference lock.
@@ -1049,10 +1112,11 @@ class EchoGuardRepository(context: Context) {
         _uiState.update {
             it.copy(
                 isLanSyncEnabled = crossDeviceSyncBus.isEnabled,
-                localLanIp = CrossDeviceSyncBus.findLocalLanIp() ?: "未连局域网",
+                localLanIp = if (crossDeviceSyncBus.isEnabled) it.localLanIp else "未连局域网",
                 connectedWearIp = crossDeviceSyncBus.connectedPeer()
             )
         }
+        if (enabled) refreshDeviceEnvironment()
     }
 
     fun submitEventFeedback(eventId: String, isAccurate: Boolean) {
@@ -1532,3 +1596,7 @@ class EchoGuardRepository(context: Context) {
         private fun defaultTasks(): List<WatchTask> = emptyList()
     }
 }
+
+internal fun EchoGuardRepository.UiState.needsMaintenance(): Boolean =
+    isMonitoring || isLanSyncEnabled || activeCapsuleEvent != null ||
+        subtitles.isNotEmpty() || recentEvents.any { it.hasCachedAudio }

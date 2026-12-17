@@ -4,6 +4,11 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Link
@@ -61,6 +65,10 @@ import com.echoguard.app.ui.components.EchoKeyValueRow
 import com.echoguard.app.ui.components.EchoPageHeader
 import com.echoguard.app.ui.components.EchoStatusDot
 import com.echoguard.app.ui.components.echoSwitchColors
+import com.echoguard.app.ui.components.PixelFrame
+import com.echoguard.app.ui.components.Motif
+import com.echoguard.app.ui.components.PixelIcon
+import com.echoguard.app.ui.components.PixelSwitchMark
 import com.echoguard.app.ui.theme.EchoTheme
 import com.echoguard.shared.PairingQrCodec
 import java.util.Locale
@@ -123,10 +131,33 @@ fun WearSpatialScreen(
                 else -> c.textMuted
             }
             EchoCard(contentPadding = PaddingValues(20.dp)) {
+                Surface(shape = PixelFrame, color = c.console) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PixelIcon(Motif.Phone, c.onConsole, Modifier.size(28.dp))
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Rounded.SyncAlt, null, Modifier.size(22.dp), tint = c.signal)
+                            Text(when {
+                                isConnected -> "设备已连接"
+                                state.isLanSyncEnabled -> "等待配对"
+                                else -> "局域网同步"
+                            }, color = c.consoleMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        }
+                        PixelIcon(Motif.Watch, c.onConsole, Modifier.size(28.dp))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = state.isLanSyncEnabled, role = Role.Switch,
+                        onValueChange = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleLanSync(it)
+                        }
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("允许设备连接", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
@@ -138,7 +169,7 @@ fun WearSpatialScreen(
                             Text(
                                 text = when {
                                     isConnected -> "已连接：${state.connectedWearIp}"
-                                    state.isLanSyncEnabled -> "等待设备连接"
+                                    state.isLanSyncEnabled -> "局域网同步已开启"
                                     else -> "局域网同步已关闭"
                                 },
                                 fontSize = 12.5.sp,
@@ -146,14 +177,7 @@ fun WearSpatialScreen(
                             )
                         }
                     }
-                    Switch(
-                        checked = state.isLanSyncEnabled,
-                        onCheckedChange = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleLanSync(it)
-                        },
-                        colors = echoSwitchColors()
-                    )
+                    PixelSwitchMark(state.isLanSyncEnabled)
                 }
 
                 if (state.isLanSyncEnabled && state.localLanIp != "未连局域网") {
@@ -171,7 +195,7 @@ fun WearSpatialScreen(
 
                     Surface(
                         color = c.cardBgSoft,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = PixelFrame,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -181,34 +205,23 @@ fun WearSpatialScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("手机局域网地址", fontSize = 12.sp, color = c.textSecondary)
-                                Text(
-                                    text = state.localLanIp,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = c.textPrimary
-                                )
+                            Text("手机局域网地址", fontSize = 13.sp, color = c.textSecondary)
+                            Text(state.localLanIp, fontSize = 15.sp, fontFamily = FontFamily.Monospace,
+                                color = c.textPrimary, textAlign = TextAlign.Center)
+                            Text("配对码", fontSize = 13.sp, color = c.textSecondary)
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                // Keep groups intact when a 16-character code needs two lines.
+                                val display = if (maxWidth < (214 * LocalDensity.current.fontScale).dp) {
+                                    formattedCode.split('-').chunked(2).joinToString("\n") { it.joinToString("-") }
+                                } else formattedCode
+                                Text(display, fontSize = 18.sp, lineHeight = 25.sp,
+                                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 0.sp, color = c.accent, textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth())
                             }
-                            Text("配对码", fontSize = 11.5.sp, color = c.textSecondary)
-                            Text(
-                                text = formattedCode,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 0.sp,
-                                color = c.accent,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
                             Surface(
                                 color = Color.White,
-                                shape = RoundedCornerShape(14.dp)
+                                shape = PixelFrame
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -264,7 +277,7 @@ fun WearSpatialScreen(
                             containerColor = c.accent,
                             contentColor = c.onAccent
                         ),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = PixelFrame,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -286,7 +299,8 @@ fun WearSpatialScreen(
                                 containerColor = c.accentSoft,
                                 contentColor = c.accent
                             ),
-                            shape = RoundedCornerShape(999.dp),
+                            shape = PixelFrame,
+                            contentPadding = PaddingValues(6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -299,7 +313,8 @@ fun WearSpatialScreen(
                             onClick = { confirmRotation = true },
                             border = BorderStroke(0.5.dp, c.cardBorder),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textSecondary),
-                            shape = RoundedCornerShape(999.dp),
+                            shape = PixelFrame,
+                            contentPadding = PaddingValues(6.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -320,7 +335,7 @@ fun WearSpatialScreen(
                 } else {
                     Spacer(Modifier.height(12.dp))
                     Text(if (state.isLanSyncEnabled) "未连接局域网。请先让两台设备连上同一 Wi-Fi 或热点。"
-                        else "两台设备连上同一 Wi-Fi 或热点后，打开开关即可查看配对码。",
+                        else "先让两台设备连接同一 Wi-Fi 或热点，再开启连接查看配对码。",
                         color = c.textSecondary, fontSize = 14.sp, lineHeight = 21.sp)
                 }
             }
@@ -334,7 +349,7 @@ fun WearSpatialScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("跨应用悬浮提醒", fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                    Text("跨应用悬浮提醒", Modifier.weight(1f), fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                     Text(
                         text = if (state.hasOverlayPermission) "已授权" else "待设置",
                         color = if (state.hasOverlayPermission) c.emerald else c.amber,
@@ -358,7 +373,7 @@ fun WearSpatialScreen(
                     onClick = onRequestOverlayPermission,
                     border = BorderStroke(0.5.dp, c.cardBorder),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                    shape = RoundedCornerShape(999.dp),
+                    shape = PixelFrame,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -430,7 +445,7 @@ fun WearSpatialScreen(
                 Spacer(Modifier.height(8.dp))
                 Surface(
                     color = c.cardBgSoft,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = PixelFrame,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -451,7 +466,7 @@ fun WearSpatialScreen(
                         disabledContainerColor = c.cardBgSoft,
                         disabledContentColor = c.textMuted
                     ),
-                    shape = RoundedCornerShape(999.dp),
+                    shape = PixelFrame,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)

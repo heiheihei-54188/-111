@@ -17,6 +17,9 @@ private fun waitingState() = UiState(
     isMonitoring = true,
     inputRouteLabel = "手机麦克风",
     bufferedSeconds = 12f,
+    waveformBars = List(36) { index ->
+        listOf(.12f, .3f, .72f, .46f, .18f, .1f, .4f, .9f, .58f)[index % 9]
+    },
     tasks = listOf(WatchTask("queue", "A38", TaskCategory.QUEUE_NUMBER)),
     livePartialSubtitle = "请 A38 号顾客到前台取餐。"
 )
@@ -42,6 +45,13 @@ private fun EmptyPreview() = HomePreview(UiState(areModelsReady = true))
 @Preview(name = "等候叫号", widthDp = 390, heightDp = 706, locale = "zh-rCN")
 @Composable
 private fun WaitingPreview() = HomePreview(waitingState())
+
+@Preview(name = "小屏大字监听", widthDp = 320, heightDp = 630, fontScale = 1.4f, locale = "zh-rCN")
+@Composable
+private fun GatePreview() = HomePreview(waitingState().copy(
+    tasks = listOf(WatchTask("station", "12B检票口", TaskCategory.STATION_GATE)),
+    livePartialSubtitle = "请前往 12B 检票口。"
+))
 
 @Preview(name = "深色多任务", widthDp = 360, heightDp = 640, locale = "zh-rCN")
 @Composable
